@@ -1290,6 +1290,7 @@ class JobReadSerializer(serializers.ModelSerializer):
             "assignee_updated_date",
             "parent_job_id",
             "replicas_count",
+            "frame_angles",
         )
         read_only_fields = fields
         list_serializer_class = JobReadListSerializer
@@ -1354,10 +1355,10 @@ class JobReadSerializer(serializers.ModelSerializer):
 
 class JobWriteSerializer(serializers.ModelSerializer):
     assignee = serializers.IntegerField(allow_null=True, required=False)
-
+    frame_angles = serializers.JSONField(required=False)
     class Meta:
         model = models.Job
-        fields = ("assignee", "stage", "state")
+        fields = ("assignee", "stage", "state","frame_angles")
 
     def to_representation(self, instance):
         serializer = JobReadSerializer(instance, context=self.context)

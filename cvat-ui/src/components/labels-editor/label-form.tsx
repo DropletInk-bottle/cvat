@@ -32,6 +32,7 @@ export enum AttributeType {
     CHECKBOX = 'CHECKBOX',
     TEXT = 'TEXT',
     NUMBER = 'NUMBER',
+    AUTO_INCREMENT ='AUTO_INCREMENT',
 }
 
 interface Props {
@@ -219,6 +220,9 @@ export default class LabelForm extends React.Component<Props> {
                         </Select.Option>
                         <Select.Option value={AttributeType.NUMBER} className='cvat-attribute-type-input-number'>
                             Number
+                        </Select.Option>
+                        <Select.Option value={AttributeType.AUTO_INCREMENT} className='cvat-attribute-type-input-auto-increment'>
+                            AUTO_INCREMENT
                         </Select.Option>
                     </Select>
                 </Form.Item>

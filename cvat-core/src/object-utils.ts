@@ -187,6 +187,10 @@ export function validateAttributeValue(value: string, attr: Attribute): boolean 
         return true;
     }
 
+    if (type === AttributeType.AUTO_INCREMENT) {
+        return value === '' || /^\d+$/.test(value);
+    }
+
     return values.includes(value);
 }
 

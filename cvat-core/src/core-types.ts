@@ -9,7 +9,7 @@ import {
 export interface ModelAttribute {
     name: string;
     values: string[];
-    input_type: 'select' | 'number' | 'checkbox' | 'radio' | 'text';
+    input_type: 'select' | 'number' | 'checkbox' | 'radio' | 'text' | 'auto_increment';
 }
 
 export interface ModelParams {

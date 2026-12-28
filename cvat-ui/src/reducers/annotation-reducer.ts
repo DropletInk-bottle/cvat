@@ -232,6 +232,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 groundTruthInstance,
                 groundTruthJobFramesMeta,
                 validationLayout,
+                savedAngles,
             } = action.payload;
 
             const defaultLabel = job.labels.length ? job.labels[0] : null;
@@ -316,7 +317,8 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         number,
                         data,
                     },
-                    frameAngles: Array(job.stopFrame - job.startFrame + 1).fill(0),
+                    frameAngles: savedAngles?.length === job.stopFrame - job.startFrame + 1 ?
+                    savedAngles : Array(job.stopFrame - job.startFrame + 1).fill(0),
                 },
                 drawing: {
                     ...state.drawing,
