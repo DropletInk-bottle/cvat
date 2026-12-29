@@ -56,7 +56,7 @@ class CvatPath:
     BUILTIN_ATTRS = {"occluded", "outside", "keyframe", "track_id"}
 
 
-def get_frame_angles(instance_data):
+def get_frame_angles(instance_data: JobData | TaskData | ProjectData) -> dict[int, int]:
     obj = getattr(instance_data, "db_instance", None)
     if isinstance(obj, models.Job):
         jobs = [obj]

@@ -318,7 +318,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         data,
                     },
                     frameAngles: savedAngles?.length === job.stopFrame - job.startFrame + 1 ?
-                    savedAngles : Array(job.stopFrame - job.startFrame + 1).fill(0),
+                        savedAngles : Array(job.stopFrame - job.startFrame + 1).fill(0),
                 },
                 drawing: {
                     ...state.drawing,
