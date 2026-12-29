@@ -1360,6 +1360,12 @@ class JobWriteSerializer(serializers.ModelSerializer):
         model = models.Job
         fields = ("assignee", "stage", "state","frame_angles")
 
+    def validate_frame_angles(self, value):
+        angles = value.get("angles") if isinstance(value, dict) else None
+        if not isinstance(angles, list) or any(a not in (0, 90, 180, 270) for a in angles):
+            raise serializers.ValidationError("Invalid frame angles")
+        return value
+
     def to_representation(self, instance):
         serializer = JobReadSerializer(instance, context=self.context)
         return serializer.data
