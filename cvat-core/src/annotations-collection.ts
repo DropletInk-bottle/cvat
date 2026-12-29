@@ -192,7 +192,7 @@ export default class Collection {
             history: this.history,
             dimension: data.dimension,
             jobType: data.jobType,
-            nextClientID: () => ++config.globalObjectsCounter, // generate the unique client id
+            nextClientID: () => ++config.globalObjectsCounter,
             getMasksOnFrame: (frame: number) => (this.shapes[frame] as MaskShape[])
                 .filter((object) => object instanceof MaskShape),
             replicasCount: data.replicasCount,
@@ -321,7 +321,7 @@ export default class Collection {
 
             result.tags.push(tagModel);
         }
-// shapes are registered in the collection
+
         for (const shape of data.shapes ?? []) {
             const clientID = this.injection.nextClientID();
             const shapeModel = shapeFactory(shape, clientID, this.injection);
@@ -1082,7 +1082,7 @@ export default class Collection {
         const { from, to, delTrackKeyframesOnly } = options ?? {};
 
         if (typeof from === 'undefined' && typeof to === 'undefined') {
-            this.shapes = {};  // for storing the shapes
+            this.shapes = {};
             this.tags = {};
             this.tracks = [];
             this.intervals = [];

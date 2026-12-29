@@ -399,7 +399,6 @@ export default class ObjectState {
                 updated: {
                     get: () => data.updated,
                 },
-// CVAT receives the updated attribute values
                 attributes: {
                     get: () => data.attributes,
                     set: (attributes) => {
