@@ -10,6 +10,7 @@ from collections.abc import Callable
 from glob import glob
 from io import BufferedWriter
 from pathlib import Path
+from PIL import Image as PILImage
 
 from datumaro.components.annotation import (
     AnnotationType,
@@ -1522,9 +1523,24 @@ def _export_task_or_job(dst_file, temp_dir, instance_data, anno_callback, save_i
 
     if save_images:
         dump_media_files(instance_data, Path(temp_dir, "images"))
-
+        rotate_exported_images(instance_data, Path(temp_dir, "images"))
     make_zip_archive(temp_dir, dst_file)
 
+def rotate_exported_images(instance_data, img_dir: Path) -> None:
+    angles = get_frame_angles(instance_data)
+    for frame in instance_data.group_by_frame(include_empty=True):
+        angle = angles.get(frame.idx, 0) % 360
+        if not angle:
+            continue
+        path = img_dir / frame.name
+
+        if not path.is_file():
+            path = img_dir / f"{frame.name}.PNG"
+
+        with PILImage.open(path) as img:
+            image_format = img.format
+            rotated = img.rotate(-angle, expand=True)  # minus = clockwise, like the UI
+        rotated.save(path, format=image_format, quality=95)
 
 def _export_project(
     dst_file: str,
