@@ -846,6 +846,24 @@ def create_xml_dumper(file_object):
     return XmlAnnotationWriter(file_object)
 
 
+def rotate_shape(shape, angle, width, height):
+    if not angle:
+        return shape
+    if shape.type not in ("rectangle", "polygon", "polyline", "points"):
+        raise ValueError(f"Cannot export a rotated {shape.type}")
+
+    move = {
+        90: lambda x, y: (height - y, x),
+        180: lambda x, y: (width - x, height - y),
+        270: lambda x, y: (y, width - x),
+    }[angle]
+    points = [move(x, y) for x, y in pairwise(shape.points)]
+    if shape.type == "rectangle":
+        xs, ys = zip(*points)
+        return shape._replace(points=[min(xs), min(ys), max(xs), max(ys)])
+    return shape._replace(points=[value for point in points for value in point])
+
+
 def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectData):
     dumper.open_root()
     dumper.add_meta(annotations.meta)
@@ -857,9 +875,13 @@ def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectDat
         if isinstance(annotations, ProjectData):
             image_attrs["subset"] = frame_annotation.subset
             image_attrs["task_id"] = str(frame_annotation.task_id)
-        image_attrs["width"] = str(frame_annotation.width)
-        image_attrs["height"] = str(frame_annotation.height)
-        image_attrs["rotation"] = str(angles.get(frame_annotation.idx, 0))
+        angle = angles.get(frame_annotation.idx, 0)
+        width, height = frame_annotation.width, frame_annotation.height
+        if angle in (90, 270):
+            width, height = height, width
+        image_attrs["width"] = str(width)
+        image_attrs["height"] = str(height)
+        image_attrs["rotation"] = str(angle)
 
         dumper.open_image(image_attrs)
 
@@ -966,7 +988,12 @@ def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectDat
                 else:
                     raise NotImplementedError("unknown shape type")
 
-        dump_labeled_shapes(frame_annotation.labeled_shapes)
+        dump_labeled_shapes(
+            [
+                rotate_shape(s, angle, frame_annotation.width, frame_annotation.height)
+                for s in frame_annotation.labeled_shapes
+            ]
+        )
 
         for tag in frame_annotation.tags:
             tag_data = {"label": tag.label, "source": tag.source}
