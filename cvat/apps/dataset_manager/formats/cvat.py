@@ -1558,10 +1558,9 @@ def _export_task_or_job(dst_file, temp_dir, instance_data, anno_callback, save_i
     make_zip_archive(temp_dir, dst_file)
 
 
-@exporter(name="Droplet for images", ext="ZIP", version="1.0")
+@exporter(name="Droplet for images", ext="ZIP", version="0.1.0")
 def _export_droplet_images(dst_file, temp_dir, instance_data, save_images=False):
     if isinstance(instance_data, ProjectData):
-        # projects are exported without rotation
         _export_project(
             dst_file,
             temp_dir,
@@ -1574,7 +1573,7 @@ def _export_droplet_images(dst_file, temp_dir, instance_data, save_images=False)
     callback = partial(
         dump_as_cvat_annotation,
         angles=get_frame_angles(instance_data),
-        rotate=save_images,
+        rotate=True,
     )
     with open(osp.join(temp_dir, "annotations.xml"), "wb") as f:
         dump_task_or_job_anno(f, instance_data, callback)
