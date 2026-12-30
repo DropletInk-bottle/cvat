@@ -1356,9 +1356,10 @@ class JobReadSerializer(serializers.ModelSerializer):
 class JobWriteSerializer(serializers.ModelSerializer):
     assignee = serializers.IntegerField(allow_null=True, required=False)
     frame_angles = serializers.JSONField(required=False)
+
     class Meta:
         model = models.Job
-        fields = ("assignee", "stage", "state","frame_angles")
+        fields = ("assignee", "stage", "state", "frame_angles")
 
     def validate_frame_angles(self, value):
         angles = value.get("angles") if isinstance(value, dict) else None

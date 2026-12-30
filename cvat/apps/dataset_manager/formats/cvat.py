@@ -10,7 +10,6 @@ from collections.abc import Callable
 from glob import glob
 from io import BufferedWriter
 from pathlib import Path
-from PIL import Image as PILImage
 
 from datumaro.components.annotation import (
     AnnotationType,
@@ -28,6 +27,7 @@ from datumaro.components.importer import ImportContext, Importer
 from datumaro.components.media import Image
 from datumaro.plugins.data_formats.cvat.base import CvatImporter as _CvatImporter
 from defusedxml import ElementTree
+from PIL import Image as PILImage
 
 from cvat.apps.dataset_manager.bindings import (
     CommonData,
@@ -1526,6 +1526,7 @@ def _export_task_or_job(dst_file, temp_dir, instance_data, anno_callback, save_i
         rotate_exported_images(instance_data, Path(temp_dir, "images"))
     make_zip_archive(temp_dir, dst_file)
 
+
 def rotate_exported_images(instance_data, img_dir: Path) -> None:
     angles = get_frame_angles(instance_data)
     for frame in instance_data.group_by_frame(include_empty=True):
@@ -1541,6 +1542,7 @@ def rotate_exported_images(instance_data, img_dir: Path) -> None:
             image_format = img.format
             rotated = img.rotate(-angle, expand=True)  # minus = clockwise, like the UI
         rotated.save(path, format=image_format, quality=95)
+
 
 def _export_project(
     dst_file: str,

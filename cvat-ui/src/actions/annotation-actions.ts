@@ -847,6 +847,41 @@ function translateSelectionState(
     };
 }
 
+const AUTO_INCREMENT_TYPE = 'auto_increment';
+
+const normalizeName = (name: string): string => name.trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+const getAutoIncrementAttrs = (label: any): { id: number; key: string }[] => (
+    (label?.attributes ?? [])
+        .filter((a: any) => a.inputType === AUTO_INCREMENT_TYPE)
+        .map((a: any) => ({ id: a.id, key: normalizeName(a.name) }))
+);
+
+async function assignAutoIncrement(
+    jobInstance: any,
+    frameNumber: number,
+    statesToCreate: any[],
+): Promise<void> {
+    const existing = await jobInstance.annotations.get(frameNumber);
+    const maxByKey: Record<string, number> = {};
+    for (const s of existing) {
+        for (const { id, key } of getAutoIncrementAttrs(s.label)) {
+            const v = parseInt(s.attributes?.[id], 10);
+            if (!Number.isNaN(v)) maxByKey[key] = Math.max(maxByKey[key] ?? 0, v);
+        }
+    }
+    for (const s of statesToCreate) {
+        const attrs = getAutoIncrementAttrs(s.label);
+        if (!attrs.length) continue;
+        const updated = { ...s.attributes };
+        for (const { id, key } of attrs) {
+            maxByKey[key] = (maxByKey[key] ?? 0) + 1;
+            updated[id] = String(maxByKey[key]);
+        }
+        s.attributes = updated;
+    }
+}
+
 function placeCopiedStatesAsync(
     copiedStates: SerializedData[],
     dx: number,
@@ -1533,7 +1568,6 @@ export function saveAnnotationsAsync(): ThunkAction {
                 data: { frame_angles: { angles: frameAngles } },
             });
 
-
             if (jobInstance instanceof cvat.classes.Job && jobInstance.state === cvat.enums.JobState.NEW) {
                 await dispatch(updateJobAsync(jobInstance, { state: JobState.IN_PROGRESS }));
             }
@@ -1726,13 +1760,19 @@ async function reorderAutoIncrement(
         const oldVal = parseInt(before?.attributes?.[id], 10);
         if (Number.isNaN(newVal) || Number.isNaN(oldVal) || newVal === oldVal) continue;
 
-        const group: { s: any; attrId: number; v: number; isEdited: boolean }[] = [];
+        const group: {
+            s: any; attrId: number; v: number; isEdited: boolean;
+        }[] = [];
         for (const s of all) {
             const a = getAutoIncrementAttrs(s.label).find((x) => x.key === key);
             if (!a) continue;
             const isEdited = s.clientID === edited.clientID;
             const v = isEdited ? newVal : parseInt(s.attributes?.[a.id], 10);
-            if (!Number.isNaN(v)) group.push({ s, attrId: a.id, v, isEdited });
+            if (!Number.isNaN(v)) {
+                group.push({
+                    s, attrId: a.id, v, isEdited,
+                });
+            }
         }
         const maxOther = Math.max(0, ...group.filter((i) => !i.isEdited).map((i) => i.v));
         if (newVal > maxOther) continue;
@@ -1747,8 +1787,10 @@ async function reorderAutoIncrement(
         group.forEach((item, index) => {
             const target = String(index + 1);
             if (item.isEdited) {
+                // eslint-disable-next-line no-param-reassign
                 edited.attributes = { ...edited.attributes, [item.attrId]: target };
             } else if (item.s.attributes?.[item.attrId] !== target) {
+                // eslint-disable-next-line no-param-reassign
                 item.s.attributes = { ...item.s.attributes, [item.attrId]: target };
                 saves.push(item.s.save());
             }
@@ -1904,38 +1946,6 @@ export function changeWorkspaceAsync(workspace: Workspace): ThunkAction {
             dispatch(fetchAnnotationsAsync());
         }
     };
-}
-const AUTO_INCREMENT_TYPE = 'auto_increment';
-
-const normalizeName = (name: string): string => name.trim().toLowerCase().replace(/[\s-]+/g, '_');
-
-const getAutoIncrementAttrs = (label: any): { id: number; key: string }[] => (
-    (label?.attributes ?? []).filter((a: any) => a.inputType === AUTO_INCREMENT_TYPE)
-    .map((a: any) => ({ id: a.id, key: normalizeName(a.name) })));
-
-async function assignAutoIncrement(
-    jobInstance: any,
-    frameNumber: number,
-    statesToCreate: any[]
-    ): Promise<void> {
-    const existing = await jobInstance.annotations.get(frameNumber);
-    const maxByKey: Record<string, number> = {};
-    for (const s of existing) {
-        for (const { id, key } of getAutoIncrementAttrs(s.label)) {
-        const v = parseInt(s.attributes?.[id], 10);
-        if (!Number.isNaN(v)) maxByKey[key] = Math.max(maxByKey[key] ?? 0, v);
-       }
-    }
-    for (const s of statesToCreate) {
-        const attrs = getAutoIncrementAttrs(s.label);
-        if (!attrs.length) continue;
-        const updated =  { ...s.attributes };
-        for (const { id, key } of attrs) {
-            maxByKey[key] = (maxByKey[key] ?? 0) + 1;
-            updated[id] = String(maxByKey[key]);
-        }
-        s.attributes = updated;
-    }
 }
 
 export function createAnnotationsAsync(
