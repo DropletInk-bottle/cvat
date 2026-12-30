@@ -1041,6 +1041,7 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
                         "assignee": Scopes.UPDATE_ASSIGNEE,
                         "stage": Scopes.UPDATE_STAGE,
                         "state": Scopes.UPDATE_STATE,
+                        "frame_angles": Scopes.UPDATE_STATE,
                     },
                 )
             )

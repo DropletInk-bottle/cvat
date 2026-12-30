@@ -77,6 +77,7 @@ export enum AttributeType {
     SELECT = 'select',
     NUMBER = 'number',
     TEXT = 'text',
+    AUTO_INCREMENT = 'auto_increment',
 }
 
 export enum ObjectType {

@@ -847,6 +847,41 @@ function translateSelectionState(
     };
 }
 
+const AUTO_INCREMENT_TYPE = 'auto_increment';
+
+const normalizeName = (name: string): string => name.trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+const getAutoIncrementAttrs = (label: any): { id: number; key: string }[] => (
+    (label?.attributes ?? [])
+        .filter((a: any) => a.inputType === AUTO_INCREMENT_TYPE)
+        .map((a: any) => ({ id: a.id, key: normalizeName(a.name) }))
+);
+
+async function assignAutoIncrement(
+    jobInstance: any,
+    frameNumber: number,
+    statesToCreate: any[],
+): Promise<void> {
+    const existing = await jobInstance.annotations.get(frameNumber);
+    const maxByKey: Record<string, number> = {};
+    for (const s of existing) {
+        for (const { id, key } of getAutoIncrementAttrs(s.label)) {
+            const v = parseInt(s.attributes?.[id], 10);
+            if (!Number.isNaN(v)) maxByKey[key] = Math.max(maxByKey[key] ?? 0, v);
+        }
+    }
+    for (const s of statesToCreate) {
+        const attrs = getAutoIncrementAttrs(s.label);
+        if (!attrs.length) continue;
+        const updated = { ...s.attributes };
+        for (const { id, key } of attrs) {
+            maxByKey[key] = (maxByKey[key] ?? 0) + 1;
+            updated[id] = String(maxByKey[key]);
+        }
+        s.attributes = updated;
+    }
+}
+
 function placeCopiedStatesAsync(
     copiedStates: SerializedData[],
     dx: number,
@@ -878,6 +913,7 @@ function placeCopiedStatesAsync(
         }
 
         try {
+            await assignAutoIncrement(jobInstance, frameNumber, statesToCreate);
             const clientIDs: number[] = await jobInstance.annotations.put(statesToCreate);
             await jobInstance.logger.log(EventScope.pasteObject, { count: clientIDs.length });
             await dispatch(fetchAnnotationsAsync());
@@ -1430,6 +1466,10 @@ export function getJobAsync({
             const frameData = isAudio ? null : await job.frames.get(frameNumber);
             const jobMeta = await cvat.frames.getMeta('job', job.id);
             const frameNumbers = await job.frames.frameNumbers();
+            const response = await cvat.server.request(
+                `${cvat.config.backendAPI}/jobs/${job.id}`, { method: 'GET' },
+            );
+            const savedAngles = response.data.frame_angles?.angles;
             if (frameData) {
                 try {
                     await frameData.data();
@@ -1482,6 +1522,8 @@ export function getJobAsync({
                     frameData,
                     colors,
                     filters,
+                    savedAngles,
+
                 },
             });
 
@@ -1504,7 +1546,7 @@ export function getJobAsync({
 }
 
 export function saveAnnotationsAsync(): ThunkAction {
-    return async (dispatch: ThunkDispatch): Promise<void> => {
+    return async (dispatch: ThunkDispatch, getState:() => CombinedState): Promise<void> => {
         const { jobInstance } = receiveAnnotationsParameters();
 
         dispatch({
@@ -1519,6 +1561,12 @@ export function saveAnnotationsAsync(): ThunkAction {
             await jobInstance.annotations.save();
             await saveJobEvent.close();
             dispatch(saveLogsAsync());
+
+            const { frameAngles } = getState().annotation.player;
+            await cvat.server.request(`${cvat.config.backendAPI}/jobs/${jobInstance.id}`, {
+                method: 'PATCH',
+                data: { frame_angles: { angles: frameAngles } },
+            });
 
             if (jobInstance instanceof cvat.classes.Job && jobInstance.state === cvat.enums.JobState.NEW) {
                 await dispatch(updateJobAsync(jobInstance, { state: JobState.IN_PROGRESS }));
@@ -1698,6 +1746,61 @@ async function updateObjectsLayers(
     }
 }
 
+async function reorderAutoIncrement(
+    jobInstance: any,
+    frameNumber: number,
+    edited: any,
+): Promise<boolean> {
+    const all = await jobInstance.annotations.get(frameNumber);
+    const before = all.find((s: any) => s.clientID === edited.clientID);
+    let shiftedOthers = false;
+
+    for (const { id, key } of getAutoIncrementAttrs(edited.label)) {
+        const newVal = parseInt(edited.attributes?.[id], 10);
+        const oldVal = parseInt(before?.attributes?.[id], 10);
+        if (Number.isNaN(newVal) || Number.isNaN(oldVal) || newVal === oldVal) continue;
+
+        const group: {
+            s: any; attrId: number; v: number; isEdited: boolean;
+        }[] = [];
+        for (const s of all) {
+            const a = getAutoIncrementAttrs(s.label).find((x) => x.key === key);
+            if (!a) continue;
+            const isEdited = s.clientID === edited.clientID;
+            const v = isEdited ? newVal : parseInt(s.attributes?.[a.id], 10);
+            if (!Number.isNaN(v)) {
+                group.push({
+                    s, attrId: a.id, v, isEdited,
+                });
+            }
+        }
+        const maxOther = Math.max(0, ...group.filter((i) => !i.isEdited).map((i) => i.v));
+        if (newVal > maxOther) continue;
+        const movedEarlier = newVal < oldVal;
+        group.sort((p, q) => {
+            if (p.v !== q.v) return p.v - q.v;
+            if (p.isEdited !== q.isEdited) return p.isEdited === movedEarlier ? -1 : 1;
+            return 0;
+        });
+
+        const saves: Promise<any>[] = [];
+        group.forEach((item, index) => {
+            const target = String(index + 1);
+            if (item.isEdited) {
+                // eslint-disable-next-line no-param-reassign
+                edited.attributes = { ...edited.attributes, [item.attrId]: target };
+            } else if (item.s.attributes?.[item.attrId] !== target) {
+                // eslint-disable-next-line no-param-reassign
+                item.s.attributes = { ...item.s.attributes, [item.attrId]: target };
+                saves.push(item.s.save());
+            }
+        });
+        if (saves.length) shiftedOthers = true;
+        await Promise.all(saves);
+    }
+    return shiftedOthers;
+}
+
 function updateAnnotationStatesAsync(
     statesToUpdate: ObjectState[],
     saveBatch?: (job: Job, states: ObjectState[]) => Promise<void>,
@@ -1721,8 +1824,20 @@ function updateAnnotationStatesAsync(
                 return;
             }
 
+            let shifted = false;
+            for (const state of statesToSave) {
+                if (state.updateFlags.attributes) {
+                    shifted = (await reorderAutoIncrement(jobInstance, state.frame, state)) || shifted;
+                }
+            }
+
             const promises = statesToSave.map((objectState) => objectState.save());
             let states = await Promise.all(promises);
+
+            if (shifted) {
+                dispatch(fetchAnnotationsAsync());
+                return;
+            }
 
             if (workspace === Workspace.REVIEW) {
                 states = lockStatesForReviewWorkspace(states);
@@ -1840,6 +1955,8 @@ export function createAnnotationsAsync(
     return async (dispatch: ThunkDispatch): Promise<number[]> => {
         try {
             const { jobInstance } = receiveAnnotationsParameters();
+            const { frame: { number: frameNumber } } = getStore().getState().annotation.player;
+            await assignAutoIncrement(jobInstance, frameNumber, statesToCreate);
             const clientIds = await jobInstance.annotations.put(statesToCreate);
             // Reveal layers after creation so newly created objects are immediately visible.
             const createdZLayers = Array.from(new Set(statesToCreate.flatMap((state) => (

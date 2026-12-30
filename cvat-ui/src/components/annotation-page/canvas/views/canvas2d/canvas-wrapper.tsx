@@ -463,6 +463,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             showGroundTruth,
             resetZoom,
             focusedObjectPadding,
+            frameAngle,
         } = this.props;
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
 
@@ -497,6 +498,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
 
         this.initialSetup();
         this.updateCanvas();
+        canvasInstance.rotate(frameAngle);
     }
 
     public componentDidUpdate(prevProps: Props): void {
@@ -507,7 +509,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             outlineColor,
             showBitmap,
             frameData,
-            frameAngle,
             annotations,
             activatedStateID,
             selectedStatesID,
@@ -539,6 +540,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             imageFilters,
             focusedObjectPadding,
             renderData,
+            frameAngle,
         } = this.props;
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
 

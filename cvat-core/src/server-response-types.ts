@@ -154,7 +154,7 @@ export interface SerializedJob {
     replicas_count: number;
 }
 
-export type AttrInputType = 'select' | 'radio' | 'checkbox' | 'number' | 'text';
+export type AttrInputType = 'select' | 'radio' | 'checkbox' | 'number' | 'text' | 'auto_increment';
 export interface SerializedAttribute {
     name: string;
     mutable: boolean;

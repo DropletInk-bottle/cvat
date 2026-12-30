@@ -7,6 +7,7 @@ import os
 import os.path as osp
 import zipfile
 from collections.abc import Callable
+from functools import partial
 from glob import glob
 from io import BufferedWriter
 from pathlib import Path
@@ -27,6 +28,7 @@ from datumaro.components.importer import ImportContext, Importer
 from datumaro.components.media import Image
 from datumaro.plugins.data_formats.cvat.base import CvatImporter as _CvatImporter
 from defusedxml import ElementTree
+from PIL import Image as PILImage
 
 from cvat.apps.dataset_manager.bindings import (
     CommonData,
@@ -40,6 +42,7 @@ from cvat.apps.dataset_manager.bindings import (
     match_dm_item,
 )
 from cvat.apps.dataset_manager.util import make_zip_archive
+from cvat.apps.engine import models
 from cvat.apps.engine.media_io.frame_provider import FrameOutputType, make_frame_provider
 from cvat.apps.engine.models import FrameQuality, TaskMode
 from cvat.utils.paths import join_untrusted_path
@@ -53,6 +56,22 @@ class CvatPath:
     MEDIA_EXTS = (".jpg", ".jpeg", ".png")
 
     BUILTIN_ATTRS = {"occluded", "outside", "keyframe", "track_id"}
+
+
+def get_frame_angles(instance_data: JobData | TaskData | ProjectData) -> dict[int, int]:
+    obj = getattr(instance_data, "db_instance", None)
+    if isinstance(obj, models.Job):
+        jobs = [obj]
+    elif isinstance(obj, models.Task):
+        jobs = models.Job.objects.filter(segment__task=obj, type="annotation")
+    else:
+        return {}
+
+    result = {}
+    for job in jobs:
+        for offset, angle in enumerate(job.frame_angles.get("angles", [])):
+            result[job.segment.start_frame + offset] = angle
+    return result
 
 
 class CvatExtractor(DatasetBase):
@@ -828,7 +847,27 @@ def create_xml_dumper(file_object):
     return XmlAnnotationWriter(file_object)
 
 
-def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectData):
+def rotate_shape(shape, angle, width, height):
+    if not angle:
+        return shape
+    if shape.type not in ("rectangle", "polygon", "polyline", "points"):
+        raise ValueError(f"Cannot export a rotated {shape.type}")
+
+    move = {
+        90: lambda x, y: (height - y, x),
+        180: lambda x, y: (width - x, height - y),
+        270: lambda x, y: (y, width - x),
+    }[angle]
+    points = [move(x, y) for x, y in pairwise(shape.points)]
+    if shape.type == "rectangle":
+        xs, ys = zip(*points)
+        return shape._replace(points=[min(xs), min(ys), max(xs), max(ys)])
+    return shape._replace(points=[value for point in points for value in point])
+
+
+def dump_as_cvat_annotation(
+    dumper, annotations: JobData | TaskData | ProjectData, angles=None, rotate=False
+):
     dumper.open_root()
     dumper.add_meta(annotations.meta)
 
@@ -838,8 +877,14 @@ def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectDat
         if isinstance(annotations, ProjectData):
             image_attrs["subset"] = frame_annotation.subset
             image_attrs["task_id"] = str(frame_annotation.task_id)
-        image_attrs["width"] = str(frame_annotation.width)
-        image_attrs["height"] = str(frame_annotation.height)
+        angle = (angles or {}).get(frame_annotation.idx, 0) % 360
+        width, height = frame_annotation.width, frame_annotation.height
+        if rotate and angle in (90, 270):
+            width, height = height, width
+        image_attrs["width"] = str(width)
+        image_attrs["height"] = str(height)
+        if angles is not None:
+            image_attrs["rotation"] = str(angle)
 
         dumper.open_image(image_attrs)
 
@@ -946,7 +991,14 @@ def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectDat
                 else:
                     raise NotImplementedError("unknown shape type")
 
-        dump_labeled_shapes(frame_annotation.labeled_shapes)
+        shapes = frame_annotation.labeled_shapes
+        if rotate:
+
+            shapes = [
+                rotate_shape(s, angle, frame_annotation.width, frame_annotation.height)
+                for s in shapes
+            ]
+        dump_labeled_shapes(shapes)
 
         for tag in frame_annotation.tags:
             tag_data = {"label": tag.label, "source": tag.source}
@@ -1503,8 +1555,51 @@ def _export_task_or_job(dst_file, temp_dir, instance_data, anno_callback, save_i
 
     if save_images:
         dump_media_files(instance_data, Path(temp_dir, "images"))
+    make_zip_archive(temp_dir, dst_file)
+
+
+@exporter(name="Droplet for images", ext="ZIP", version="1.0")
+def _export_droplet_images(dst_file, temp_dir, instance_data, save_images=False):
+    if isinstance(instance_data, ProjectData):
+        _export_project(
+            dst_file,
+            temp_dir,
+            instance_data,
+            anno_callback=dump_as_cvat_annotation,
+            save_images=save_images,
+        )
+        return
+
+    callback = partial(
+        dump_as_cvat_annotation,
+        angles=get_frame_angles(instance_data),
+        rotate=True,
+    )
+    with open(osp.join(temp_dir, "annotations.xml"), "wb") as f:
+        dump_task_or_job_anno(f, instance_data, callback)
+
+    if save_images:
+        dump_media_files(instance_data, Path(temp_dir, "images"))
+        rotate_exported_images(instance_data, Path(temp_dir, "images"))
 
     make_zip_archive(temp_dir, dst_file)
+
+
+def rotate_exported_images(instance_data, img_dir: Path) -> None:
+    angles = get_frame_angles(instance_data)
+    for frame in instance_data.group_by_frame(include_empty=True):
+        angle = angles.get(frame.idx, 0) % 360
+        if not angle:
+            continue
+        path = img_dir / frame.name
+
+        if not path.is_file():
+            path = img_dir / f"{frame.name}.PNG"
+
+        with PILImage.open(path) as img:
+            image_format = img.format
+            rotated = img.rotate(-angle, expand=True)  # minus = clockwise, like the UI
+        rotated.save(path, format=image_format, quality=95)
 
 
 def _export_project(

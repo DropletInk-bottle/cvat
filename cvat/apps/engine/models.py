@@ -1352,7 +1352,7 @@ class Job(TimestampedModel, AssignableModel, FileSystemRelatedModel):
         related_name="child_jobs",
         related_query_name="child_job",
     )
-
+    frame_angles = models.JSONField(default=dict, blank=True)
     labeledimage_set: models.manager.RelatedManager[LabeledImage]
     labeledshape_set: models.manager.RelatedManager[LabeledShape]
     labeledtrack_set: models.manager.RelatedManager[LabeledTrack]
@@ -1543,6 +1543,7 @@ class AttributeType(str, Enum):
     NUMBER = "number"
     TEXT = "text"
     SELECT = "select"
+    AUTO_INCREMENT = "auto_increment"
 
     @classmethod
     def choices(cls):

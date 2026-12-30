@@ -9578,6 +9578,7 @@ components:
       - number
       - text
       - select
+      - auto_increment
       type: string
       description: |-
         * `checkbox` - CHECKBOX
@@ -9585,6 +9586,7 @@ components:
         * `number` - NUMBER
         * `text` - TEXT
         * `select` - SELECT
+        * `auto_increment` - AUTO_INCREMENT
     InvitationRead:
       type: object
       properties:
@@ -10033,6 +10035,8 @@ components:
           readOnly: true
         replicas_count:
           type: integer
+          readOnly: true
+        frame_angles:
           readOnly: true
       required:
       - issues
@@ -11443,6 +11447,7 @@ components:
           $ref: '#/components/schemas/JobStage'
         state:
           $ref: '#/components/schemas/OperationStatus'
+        frame_angles: {}
     PatchedLabelRequest:
       type: object
       properties:
