@@ -1558,7 +1558,7 @@ def _export_task_or_job(dst_file, temp_dir, instance_data, anno_callback, save_i
     make_zip_archive(temp_dir, dst_file)
 
 
-@exporter(name="Droplet for images", ext="ZIP", version="0.1.0")
+@exporter(name="Droplet for images", ext="ZIP", version="1.0")
 def _export_droplet_images(dst_file, temp_dir, instance_data, save_images=False):
     if isinstance(instance_data, ProjectData):
         _export_project(
