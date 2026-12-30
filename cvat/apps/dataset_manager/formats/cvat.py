@@ -868,7 +868,6 @@ def rotate_shape(shape, angle, width, height):
 def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectData, angles=None, rotate=False):
     dumper.open_root()
     dumper.add_meta(annotations.meta)
-    angles = get_frame_angles(annotations)
 
     for frame_annotation in annotations.group_by_frame(include_empty=True):
         frame_id = frame_annotation.frame
@@ -882,7 +881,7 @@ def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectDat
             width, height = height, width
         image_attrs["width"] = str(width)
         image_attrs["height"] = str(height)
-        if angles is not None and not rotate:
+        if angles is not None:
             image_attrs["rotation"] = str(angle)
 
         dumper.open_image(image_attrs)
