@@ -7,10 +7,10 @@ import os
 import os.path as osp
 import zipfile
 from collections.abc import Callable
+from functools import partial
 from glob import glob
 from io import BufferedWriter
 from pathlib import Path
-from functools import partial
 
 from datumaro.components.annotation import (
     AnnotationType,
@@ -865,7 +865,9 @@ def rotate_shape(shape, angle, width, height):
     return shape._replace(points=[value for point in points for value in point])
 
 
-def dump_as_cvat_annotation(dumper, annotations: JobData | TaskData | ProjectData, angles=None, rotate=False):
+def dump_as_cvat_annotation(
+    dumper, annotations: JobData | TaskData | ProjectData, angles=None, rotate=False
+):
     dumper.open_root()
     dumper.add_meta(annotations.meta)
 
@@ -1555,12 +1557,18 @@ def _export_task_or_job(dst_file, temp_dir, instance_data, anno_callback, save_i
         dump_media_files(instance_data, Path(temp_dir, "images"))
     make_zip_archive(temp_dir, dst_file)
 
+
 @exporter(name="Droplet for images", ext="ZIP", version="1.0")
 def _export_droplet_images(dst_file, temp_dir, instance_data, save_images=False):
     if isinstance(instance_data, ProjectData):
         # projects are exported without rotation
-        _export_project(dst_file, temp_dir, instance_data,
-                        anno_callback=dump_as_cvat_annotation, save_images=save_images)
+        _export_project(
+            dst_file,
+            temp_dir,
+            instance_data,
+            anno_callback=dump_as_cvat_annotation,
+            save_images=save_images,
+        )
         return
 
     callback = partial(
@@ -1576,6 +1584,7 @@ def _export_droplet_images(dst_file, temp_dir, instance_data, save_images=False)
         rotate_exported_images(instance_data, Path(temp_dir, "images"))
 
     make_zip_archive(temp_dir, dst_file)
+
 
 def rotate_exported_images(instance_data, img_dir: Path) -> None:
     angles = get_frame_angles(instance_data)
